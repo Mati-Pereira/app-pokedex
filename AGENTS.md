@@ -21,7 +21,7 @@ node --require ./tests/ts-register.cjs --test tests/pagination.test.cjs
 node --require ./tests/ts-register.cjs --test --test-name-pattern "last page" tests/pagination.test.cjs
 ```
 
-CI runs typecheck, lint, test and build — `format:check` is not in CI, so run it yourself.
+CI runs typecheck, lint, test and `format:check` in parallel, without storing caches or artifacts. The build is not in CI: Vercel runs it for every PR and push to `main`.
 
 ## Architecture and Invariants
 
