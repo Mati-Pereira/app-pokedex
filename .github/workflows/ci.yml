@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push cancels the previous run of the same branch or pull request.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Stores nothing: no dependency cache, no artifacts. The production build is left
+  # out because Vercel already runs it for every pull request and push to main.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          # setup-node caches npm by default when package.json declares packageManager.
+          package-manager-cache: false
+
+      # Optional packages are native binaries (SWC, sharp, lightningcss) that only the
+      # build needs, and no dependency needs an install script for these checks.
+      - name: Install dependencies
+        run: npm ci --omit=optional --ignore-scripts --no-audit --no-fund
+
+      - name: Typecheck, lint, test and format
+        shell: bash
+        run: |
+          checks=(typecheck lint test format:check)
+          pids=()
+          for check in "${checks[@]}"; do
+            npm run "$check" > "$RUNNER_TEMP/${check/:/-}.log" 2>&1 &
+            pids+=($!)
+          done
+
+          failed=0
+          for i in "${!checks[@]}"; do
+            check=${checks[$i]}
+            result=passed
+            wait "${pids[$i]}" || { result=FAILED; failed=1; }
+            echo "::group::$check $result"
+            cat "$RUNNER_TEMP/${check/:/-}.log"
+            echo "::endgroup::"
+            if [ "$result" = FAILED ]; then echo "::error::$check failed"; fi
+          done
+          exit $failed
